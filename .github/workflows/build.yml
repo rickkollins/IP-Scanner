@@ -103,6 +103,92 @@ jobs:
             dist/IP-Scanner-Windows-Portable-*.zip
           if-no-files-found: error
 
+  # Image Cropper (image_cropper/): one DMG per kind of Mac, because Pillow
+  # has no universal2 builds. Each app checks itself with --self-test.
+  cropper-dmg:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15        # Apple silicon
+            arch: arm64
+          - runner: macos-15-intel  # Intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    env:
+      PYTHON_VERSION: "3.12.10"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install python.org Python
+        run: |
+          curl -fsSLo python.pkg "https://www.python.org/ftp/python/${PYTHON_VERSION}/python-${PYTHON_VERSION}-macos11.pkg"
+          sudo installer -pkg python.pkg -target /
+          echo "PYTHON=/Library/Frameworks/Python.framework/Versions/${PYTHON_VERSION%.*}/bin/python3" >> "$GITHUB_ENV"
+
+      - name: Run tests
+        working-directory: image_cropper
+        run: |
+          $PYTHON -m venv /tmp/testenv
+          /tmp/testenv/bin/pip install --quiet -r requirements.txt
+          /tmp/testenv/bin/python -m unittest discover -s tests -v
+
+      - name: Build DMG
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: image_cropper/make_dmg.sh
+
+      - name: Check the app
+        run: |
+          APP="image_cropper/dist/Image Cropper.app"
+          test "$(lipo -archs "$APP/Contents/MacOS/Image Cropper")" = "${{ matrix.arch }}"
+          codesign --verify --deep --strict "$APP"
+          ICON=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconFile" "$APP/Contents/Info.plist")
+          test -f "$APP/Contents/Resources/${ICON%.icns}.icns"
+          cat image_cropper/build/self-test.txt
+          hdiutil verify image_cropper/dist/*.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Image-Cropper-dmg-${{ matrix.arch }}
+          path: image_cropper/dist/*.dmg
+          if-no-files-found: error
+
+  # Publishes Image Cropper's DMGs as their own release (tag
+  # image-cropper-v<version>, from __version__ in image_cropper/cropper.py).
+  # It is never marked "Latest", so IP Scanner stays the latest release.
+  cropper-release:
+    needs: [cropper-dmg]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: Image-Cropper-*
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' image_cropper/cropper.py)
+          TAG="image-cropper-v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to publish."
+            exit 0
+          fi
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --latest=false \
+            --title "Image Cropper $VERSION" \
+            --notes-file - <<NOTES
+          **Mac:** download **Image-Cropper-$VERSION-AppleSilicon.dmg** for an M-series Mac, or **Image-Cropper-$VERSION-Intel.dmg** for an Intel Mac (Apple menu → About This Mac shows which chip you have). Open it and drag Image Cropper to Applications. The first time, macOS blocks the app because it isn't notarized: open System Settings → Privacy & Security and click **Open Anyway**.
+
+          See image_cropper/README.md for details.
+          NOTES
+
   release:
     needs: [dmg, windows]
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
@@ -113,6 +199,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: IP-Scanner-*
           merge-multiple: true
 
       - name: Publish release

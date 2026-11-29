@@ -1,0 +1,5 @@
+Pillow>=10.0
+# HEIC/HEIF (iPhone photos):
+pillow-heif>=0.16
+# Optional: drag files onto the window
+# tkinterdnd2>=0.4
