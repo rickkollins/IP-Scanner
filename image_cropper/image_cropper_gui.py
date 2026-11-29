@@ -585,7 +585,43 @@ class App:
         self.sel = [l, t, r, b]
 
 
+def self_test(report_path: str) -> int:
+    """Check a packaged build without opening a window: every format it
+    should save is cropped and read back. Writes a report; 0 means passed."""
+    import tempfile
+
+    lines = [f"Image Cropper {cropper.__version__} self-test",
+             f"Python {sys.version.split()[0]}, Pillow {Image.__version__}, "
+             f"Tk {tk.TkVersion}, HEIF {'yes' if cropper.HEIF_AVAILABLE else 'NO'}"]
+    failed = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        src = os.path.join(tmp, "src.png")
+        Image.new("RGB", (64, 48), (0, 160, 0)).save(src)
+        for fmt in cropper.writable_formats():
+            out = os.path.join(tmp, "out" + fmt.exts[0])
+            try:
+                cropper.crop_file(src, (8, 8, 40, 40), out)
+                got = cropper.load(out).size
+                ok = got == (32, 32) or (fmt.pil in ("ICO", "ICNS") and got[0] == got[1])
+                lines.append(f"{'ok  ' if ok else 'FAIL'} {fmt.name}: {got}")
+            except Exception as e:  # report every failure, don't stop
+                ok = False
+                lines.append(f"FAIL {fmt.name}: {e}")
+            failed += not ok
+    expected = {"JPEG", "PNG", "GIF", "WEBP", "TIFF", "AVIF", "HEIF"}
+    missing = expected - {f.pil for f in cropper.writable_formats()}
+    if missing:
+        lines.append("MISSING " + ", ".join(sorted(missing)))
+        failed += 1
+    lines.append("PASSED" if not failed else f"FAILED ({failed})")
+    with open(report_path, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    return 0 if not failed else 1
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--self-test":
+        sys.exit(self_test(sys.argv[2]))
     root = TkinterDnD.Tk() if TkinterDnD is not None else tk.Tk()
     app = App(root)
     args = [a for a in sys.argv[1:] if not a.startswith("-psn")]  # macOS Finder arg

@@ -34,7 +34,31 @@ It also takes care of the details that make cropping go wrong:
 - **It never overwrites by accident.** The suggested file name is `name-cropped.ext`,
   then `name-cropped-2.ext`, and so on.
 
-## Install and run
+## Install on a Mac
+
+1. Download a disk image from the repo's
+   [Releases](https://github.com/rickkollins/IP-Scanner/releases) page. Look for the
+   **Image Cropper** release, not IP Scanner. Pick the one for your Mac: Apple menu →
+   **About This Mac** shows the chip.
+   - **Image-Cropper-x.y.z-AppleSilicon.dmg** for an M1, M2, M3 or M4 Mac.
+   - **Image-Cropper-x.y.z-Intel.dmg** for an Intel Mac.
+2. Open the DMG and drag **Image Cropper** onto **Applications**.
+3. Open it from Applications or Launchpad. The first time, macOS says it can't check the app,
+   because the app isn't notarized. Click **Done**, then open **System Settings → Privacy &
+   Security**, scroll down and click **Open Anyway**. You only need to do this once.
+
+Everything the app needs, including Python and HEIC support, is inside it. To crop a picture
+straight from Finder, right-click it and choose **Open With → Image Cropper**, or drop it on the
+Dock icon. Image Cropper never makes itself the default app for any file type.
+
+**Building the DMG yourself:** install Python from
+[python.org](https://www.python.org/downloads/), then run `./make_dmg.sh` in this folder. It
+builds the app for your kind of Mac, checks it with a self-test, and creates
+`dist/Image-Cropper-<version>-AppleSilicon.dmg` (or `-Intel.dmg`). GitHub Actions builds both
+DMGs on every push. Pushes to `main` publish a release whenever `__version__` in `cropper.py`
+changes.
+
+## Run from source
 
 You need Python 3.9 or newer, with Tk. The python.org installers include Tk. On Linux, install
 `python3-tk`.

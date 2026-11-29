@@ -19,6 +19,8 @@ Handles the things that make "just crop it" go wrong:
 
 from __future__ import annotations
 
+__version__ = "1.0.0"
+
 import argparse
 import os
 import sys
